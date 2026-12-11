@@ -40,28 +40,40 @@ const getXML = (url, redirects = 5) => {
   return p
 }
 
+// Elige el arreglo de objetos menos profundo; si hay varios al mismo nivel, el
+// que tenga más elementos. Así un <link> repetido no gana a los <entry>.
 const findArray = input => {
-  if (Array.isArray(input)) {
-    return input
-  }
-
-  if (typeof input === 'object' && input !== null) {
-    for (const key in input) {
-      const result = findArray(input[key])
-      if (Array.isArray(result)) {
-        return result
+  let level = [input]
+  while (level.length) {
+    let best = null
+    const next = []
+    for (const node of level) {
+      if (typeof node !== 'object' || node === null) continue
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) {
+          const isRows = value.some(item => typeof item === 'object' && item !== null)
+          if (isRows && (!best || value.length > best.length)) best = value
+          next.push(...value)
+        } else {
+          next.push(value)
+        }
       }
     }
+    if (best) return best
+    level = next
   }
-
   return null
 }
+
+// fast-xml-parser solo crea arreglos para elementos repetidos; con esto un feed
+// RSS/Atom de un solo <item>/<entry> también da una fila.
+const alwaysArray = ['item', 'entry']
 
 getXML(URI)
   .then(xml => {
     console.log('done downloading')
     const headers = {}
-    const parser = new XMLParser()
+    const parser = new XMLParser({ isArray: name => alwaysArray.includes(name) })
     const parsed = parser.parse(xml)
     const array = findArray(parsed)
     if (!array) {
